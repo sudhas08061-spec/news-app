@@ -1,55 +1,78 @@
-const apiKey = "YOUR_API_KEY"
-const newsContainer = document.getElementById("news-container")
-const topicSelect = document.getElementById("topic")
-const loadBtn = document.getElementById("loadNews")
+let topic = "popular"; // default query
+let page = 0;
 
-async function fetchNews(topic){
+const newsDiv = document.getElementById("news");
 
-newsContainer.innerHTML = "Loading..."
+// List of blocked titles to completely remove
+const blockedTitles = [
+    "Request for Startups: Kill Hollywood.",
+    "Thank HN: My bootstrapped startup got acquired today"
+];
 
-try{
+// Async function to fetch news
+async function loadNews() {
+    const url = `https://hn.algolia.com/api/v1/search?query=${topic}&page=${page}`;
 
-const response = await fetch(
-`https://newsapi.org/v2/top-headlines?country=us&category=${topic}&apiKey=${apiKey}`
-)
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
 
-const data = await response.json()
+        // Confirm hits is an array
+        if (!Array.isArray(data.hits)) {
+            console.error("Unexpected API response:", data);
+            return;
+        }
 
-displayNews(data.articles)
+        // Filter:
+        // 1. Must have a valid URL starting with http
+        // 2. Must not be in blockedTitles
+        const validNews = data.hits.filter(
+            item => item.url && item.url.startsWith("http") && !blockedTitles.includes(item.title)
+        );
 
-}
-catch(error){
-newsContainer.innerHTML = "Error loading news"
-}
+        // Display news
+        showNews(validNews);
 
-}
-
-function displayNews(articles){
-
-newsContainer.innerHTML = ""
-
-articles.slice(0,6).forEach(article => {
-
-const card = document.createElement("div")
-card.className = "card"
-
-card.innerHTML = `
-<img src="${article.urlToImage || ''}">
-<h3>${article.title}</h3>
-<p>${article.description || ""}</p>
-<a href="${article.url}" target="_blank">Read More</a>
-`
-
-newsContainer.appendChild(card)
-
-})
-
+        // Increment page for infinite scroll
+        page++;
+    } catch (err) {
+        console.error("Error fetching news:", err);
+    }
 }
 
-loadBtn.addEventListener("click", () => {
-fetchNews(topicSelect.value)
-})
+function showNews(list) {
+    for (let i = 0; i < list.length; i++) {
+        const item = list[i];
 
-window.addEventListener("load", () => {
-fetchNews("technology")
-})
+        const div = document.createElement("div");
+        div.className = "article";
+
+        const title = item.title || "No title";
+        const link = item.url;
+
+        div.innerHTML = `
+            <div class="title">${title}</div>
+            <div class="info">
+                Author: ${item.author} | Points: ${item.points || 0}
+            </div>
+            <a class="read" href="${link}" target="_blank">Read</a>
+        `;
+
+        newsDiv.appendChild(div);
+    }
+}
+
+function changeTopic(newTopic) {
+    topic = newTopic;
+    page = 0;
+    newsDiv.innerHTML = "";
+    loadNews();
+}
+
+window.addEventListener("scroll", function () {
+    if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 200) {
+        loadNews();
+    }
+});
+
+loadNews();
